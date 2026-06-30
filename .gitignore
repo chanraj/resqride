@@ -1,0 +1,11 @@
+.gradle/
+build/
+*.iml
+.idea/
+local.properties
+backend/resqride.db
+backend/app/uploaded_logs/
+backend/__pycache__/
+backend/**/__pycache__/
+*.pyc
+.venv/

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- raw log CSVs written by SensorLogger -->
+    <files-path name="logs" path="resqride_logs/" />
+    <!-- the zip we build to share -->
+    <cache-path name="shared" path="." />
+</paths>

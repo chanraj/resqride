@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ResQRide — Test Harness</title>
+<style>
+  :root {
+    --bg: #0e1116; --panel: #161b22; --border: #2a313c; --text: #e6edf3;
+    --muted: #8b949e; --accent: #f78166; --green: #3fb950; --red: #f85149;
+    --blue: #58a6ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    padding: 18px 24px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: baseline; gap: 12px;
+  }
+  header h1 { font-size: 18px; margin: 0; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 24px; max-width: 1200px; }
+  @media (max-width: 880px) { .wrap { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
+  .panel h2 { font-size: 15px; margin: 0 0 14px; }
+  .scenarios { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  button {
+    background: #21262d; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 13px;
+  }
+  button:hover { border-color: var(--blue); }
+  button.primary { background: var(--accent); color: #0e1116; border-color: var(--accent); font-weight: 600; }
+  .slider-row { display: grid; grid-template-columns: 130px 1fr 56px; align-items: center; gap: 10px; margin: 8px 0; }
+  .slider-row label { color: var(--muted); font-size: 12px; }
+  input[type=range] { width: 100%; }
+  .val { text-align: right; font-variant-numeric: tabular-nums; }
+  .verdict { margin-top: 16px; padding: 14px; border-radius: 8px; font-weight: 600; text-align: center; font-size: 16px; }
+  .verdict.fired { background: rgba(248,81,73,.15); color: var(--red); border: 1px solid var(--red); }
+  .verdict.safe { background: rgba(63,185,80,.12); color: var(--green); border: 1px solid var(--green); }
+  .stage { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; }
+  .stage .dot { flex: none; width: 18px; height: 18px; border-radius: 50%; text-align: center; line-height: 18px; font-size: 12px; }
+  .dot.pass { background: var(--green); color: #0e1116; }
+  .dot.fail { background: #30363d; color: var(--muted); }
+  .stage .detail { color: var(--muted); }
+  .stage .name { font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; }
+  .pill { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: rgba(63,185,80,.15); color: var(--green); }
+  .row-actions { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; }
+  .muted { color: var(--muted); font-size: 12px; }
+  code { background: #21262d; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .replay { grid-column: 1 / -1; }
+  .replay-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 14px; }
+  .replay-controls input[type=number] { width: 64px; background: #21262d; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+  input[type=file] { color: var(--muted); font-size: 12px; }
+  .chart-wrap { width: 100%; overflow: hidden; }
+  .legend { display: flex; gap: 16px; margin: 10px 0 4px; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: "●"; margin-right: 5px; }
+  .legend .l-accel::before { color: var(--accent); }
+  .legend .l-speed::before { color: var(--blue); }
+  .legend .l-fire::before { color: var(--red); }
+  .summary { font-size: 13px; margin-bottom: 8px; }
+  .summary b.hit { color: var(--red); }
+  .summary b.clean { color: var(--green); }
+  .replay-controls select, .replay-controls input[type=text] {
+    background: #21262d; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px;
+  }
+  .carry { font-size: 11px; padding: 2px 8px; border-radius: 10px; }
+  .carry.pocket { background: rgba(247,129,102,.18); color: var(--accent); }
+  .carry.mounted { background: rgba(63,185,80,.15); color: var(--green); }
+  .carry.bag, .carry.unknown { background: #30363d; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>ResQRide</h1>
+  <span class="sub">Phase-1 detection test harness</span>
+</header>
+
+<div class="wrap">
+  <!-- ── Detection tuner ─────────────────────────────────── -->
+  <section class="panel">
+    <h2>1 · Detection tuner</h2>
+    <p class="muted">Pick a scenario, tune thresholds, see if the rule engine fires. Mirrors the Kotlin <code>RuleBasedDetector</code>.</p>
+    <div class="scenarios" id="scenarios"></div>
+
+    <div class="slider-row">
+      <label title="How hard the jolt must be to count as an impact">Impact strength (m/s²)</label>
+      <input type="range" id="accel_spike" min="10" max="50" step="0.5" value="25" />
+      <span class="val" id="accel_spike_v">25</span>
+    </div>
+    <div class="slider-row">
+      <label title="How sharply the bike must tip over right after the jolt">Tilt change (°)</label>
+      <input type="range" id="tilt_change" min="10" max="90" step="1" value="45" />
+      <span class="val" id="tilt_change_v">45</span>
+    </div>
+    <div class="slider-row">
+      <label title="Speed below which the rider counts as 'stopped'">Counts as stopped (km/h)</label>
+      <input type="range" id="stillness_speed" min="0" max="18" step="0.2" value="3.6" />
+      <span class="val" id="stillness_speed_v">3.6</span>
+    </div>
+    <div class="slider-row">
+      <label title="How many still readings in a row confirm the rider stayed down">How long they stay still</label>
+      <input type="range" id="stillness_samples" min="1" max="10" step="1" value="5" />
+      <span class="val" id="stillness_samples_v">5</span>
+    </div>
+
+    <div id="verdict" class="verdict safe">Pick a scenario to evaluate</div>
+    <div id="stages"></div>
+
+    <div style="margin-top:16px">
+      <button class="primary" id="sendConfirmed">⚠ Send as confirmed crash → backend</button>
+      <p class="muted" id="activeScenario">Active scenario: crash</p>
+    </div>
+  </section>
+
+  <!-- ── Live ops dashboard ──────────────────────────────── -->
+  <section class="panel">
+    <h2>2 · Live ops dashboard</h2>
+    <div class="row-actions">
+      <button id="refresh">↻ Refresh</button>
+      <span class="muted" id="lastUpdated">—</span>
+    </div>
+    <table>
+      <thead>
+        <tr><th>#</th><th>Rider</th><th>When</th><th>Location</th><th>Notified</th></tr>
+      </thead>
+      <tbody id="eventRows">
+        <tr><td colspan="5" class="muted">No events yet — confirm a crash on the left.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ── Log replay ──────────────────────────────────────── -->
+  <section class="panel replay">
+    <h2>3 · Log replay</h2>
+    <p class="muted">Run a recorded ride CSV through the detector to see exactly where it would fire. Uses the threshold sliders above, so tune there and re-run. Columns: a timestamp (optional), acceleration magnitude, tilt angle, and speed.</p>
+    <div class="replay-controls">
+      <input type="file" id="csvFile" accept=".csv" />
+      <label class="muted">window size <input type="number" id="windowSize" value="50" min="5" max="500" /></label>
+      <button class="primary" id="runReplay">▶ Run replay</button>
+      <span class="muted">try <code>backend/sample_data/ride_with_crash.csv</code></span>
+    </div>
+    <div class="summary" id="replaySummary"></div>
+    <div class="legend">
+      <span class="l-accel">acceleration</span>
+      <span class="l-speed">speed</span>
+      <span class="l-fire">window fired</span>
+    </div>
+    <div class="chart-wrap" id="chartWrap"></div>
+  </section>
+
+  <!-- ── Pilot ride logs ─────────────────────────────────── -->
+  <section class="panel replay">
+    <h2>4 · Pilot ride logs</h2>
+    <p class="muted">Logs uploaded from rider devices, tagged by how the phone was carried. Replay any of them with the thresholds above. <b>Pocket</b> logs reflect the rider's leg, not the bike — keep them separate from <b>mounted</b> when tuning.</p>
+    <div class="replay-controls">
+      <input type="file" id="logFile" accept=".csv" />
+      <input type="text" id="logRider" placeholder="rider id" />
+      <select id="logCarry">
+        <option value="mounted">mounted</option>
+        <option value="pocket" selected>pocket</option>
+        <option value="bag">bag</option>
+        <option value="unknown">unknown</option>
+      </select>
+      <button id="uploadLog">⬆ Upload as device log</button>
+      <button id="refreshLogs">↻ Refresh</button>
+    </div>
+    <div class="summary" id="logUploadMsg"></div>
+    <table>
+      <thead>
+        <tr><th>#</th><th>Rider</th><th>Carry</th><th>Device</th><th>Samples</th><th>Uploaded</th><th></th></tr>
+      </thead>
+      <tbody id="logRows">
+        <tr><td colspan="7" class="muted">No logs yet — upload one above, or let a device POST to /api/logs.</td></tr>
+      </tbody>
+    </table>
+    <div class="summary" id="logReplaySummary" style="margin-top:14px"></div>
+    <div class="chart-wrap" id="logChartWrap"></div>
+  </section>
+</div>
+
+<script>
+// Realistic ~45-sample (≈3s) windows for Indian low-speed delivery bikes.
+// Acceleration includes gravity (~9.8 = 1g at rest); speed in m/s (7 ≈ 25 km/h);
+// tilt in degrees (0 = upright, ~85 = bike on its side).
+const WIN = 45;
+// deterministic bounded pseudo-noise so the verdict doesn't flicker on reload
+const rnd = (base, amp, i, s = 0) =>
+  +(base + amp * (0.6 * Math.sin(i * 1.3 + s) + 0.4 * Math.sin(i * 0.7 + s * 2))).toFixed(2);
+const clamp0 = v => Math.max(0, +(+v).toFixed(2));
+
+function buildCrash() {
+  // ride at ~25 km/h, then impact spike, bike goes down, then stays down & still
+  const a = [], t = [], s = [];
+  for (let i = 0; i < WIN; i++) {
+    if (i < 18) { a.push(rnd(9.8, 1.0, i)); t.push(rnd(8, 3, i, 1)); s.push(clamp0(rnd(7, 0.5, i, 2))); }
+    else if (i === 18) { a.push(40); t.push(12); s.push(5); }        // impact
+    else if (i === 19) { a.push(17); t.push(86); s.push(1.2); }      // bike tips over
+    else { a.push(rnd(9.8, 0.3, i)); t.push(rnd(84, 2, i, 1)); s.push(0); } // downed & still
+  }
+  return { label: "🏍 Crash", acceleration_magnitude: a, tilt_angle: t, speed: s };
+}
+
+function buildPothole() {
+  // rough Indian road; a deep pothole jolts hard but rider stays upright and rides on
+  const a = [], t = [], s = [];
+  for (let i = 0; i < WIN; i++) {
+    if (i === 22) { a.push(28); t.push(19); s.push(5.5); }           // deep pothole hit
+    else if (i === 23) { a.push(15); t.push(7); s.push(6); }         // recovers, still moving
+    else { a.push(rnd(9.8, 1.6, i)); t.push(rnd(7, 4, i, 1)); s.push(clamp0(rnd(6.5, 0.7, i, 2))); }
+  }
+  return { label: "🕳 Pothole bump", acceleration_magnitude: a, tilt_angle: t, speed: s };
+}
+
+function buildKickstand() {
+  // rider brakes smoothly to a stop and drops the side-stand: no impact spike at all
+  const a = [], t = [], s = [];
+  for (let i = 0; i < WIN; i++) {
+    if (i < 14) { a.push(rnd(9.8, 0.8, i)); t.push(rnd(6, 3, i, 1)); s.push(clamp0(rnd(6, 0.4, i, 2))); }
+    else if (i < 26) { a.push(rnd(9.8, 1.0, i)); t.push(rnd(6, 3, i, 1)); s.push(clamp0(6 * (1 - (i - 14) / 12))); }
+    else { a.push(rnd(9.8, 0.2, i)); t.push(rnd(13, 1, i, 1)); s.push(0); } // parked, leaning on stand
+  }
+  return { label: "🅿 Kickstand stop", acceleration_magnitude: a, tilt_angle: t, speed: s };
+}
+
+function buildNormal() {
+  // steady delivery riding on a typical road, with one gentle speed-breaker
+  const a = [], t = [], s = [];
+  for (let i = 0; i < WIN; i++) {
+    if (i === 20) { a.push(16); t.push(14); s.push(6); }             // speed-breaker taken slow
+    else { a.push(rnd(9.8, 1.8, i)); t.push(rnd(9, 5, i, 1)); s.push(clamp0(rnd(7.5, 0.8, i, 2))); }
+  }
+  return { label: "🛵 Normal ride", acceleration_magnitude: a, tilt_angle: t, speed: s };
+}
+
+const SCENARIOS = {
+  crash: buildCrash(),
+  pothole: buildPothole(),
+  kickstand: buildKickstand(),
+  normal: buildNormal(),
+};
+
+let active = "crash";
+
+const SLIDERS = ["accel_spike", "tilt_change", "stillness_speed", "stillness_samples"];
+function thresholds() {
+  return {
+    accel_spike: +document.getElementById("accel_spike").value,
+    tilt_change: +document.getElementById("tilt_change").value,
+    // slider is shown in km/h for humans; the detector works in m/s (GPS speed unit)
+    stillness_speed: +document.getElementById("stillness_speed").value / 3.6,
+    stillness_samples: +document.getElementById("stillness_samples").value,
+  };
+}
+
+function renderScenarioButtons() {
+  const host = document.getElementById("scenarios");
+  host.innerHTML = "";
+  for (const [key, s] of Object.entries(SCENARIOS)) {
+    const b = document.createElement("button");
+    b.textContent = s.label;
+    if (key === active) b.classList.add("primary");
+    b.onclick = () => { active = key; renderScenarioButtons(); evaluate(); };
+    host.appendChild(b);
+  }
+  document.getElementById("activeScenario").textContent = "Active scenario: " + active;
+}
+
+async function evaluate() {
+  const s = SCENARIOS[active];
+  const res = await fetch("/api/simulate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      acceleration_magnitude: s.acceleration_magnitude,
+      tilt_angle: s.tilt_angle,
+      speed: s.speed,
+      thresholds: thresholds(),
+    }),
+  });
+  const data = await res.json();
+
+  const verdict = document.getElementById("verdict");
+  verdict.className = "verdict " + (data.fired ? "fired" : "safe");
+  verdict.textContent = data.fired ? "🚨 CRASH DETECTED — alert would fire" : "✅ No crash — alert suppressed";
+
+  document.getElementById("stages").innerHTML = data.stages.map(st => `
+    <div class="stage">
+      <span class="dot ${st.passed ? "pass" : "fail"}">${st.passed ? "✓" : "·"}</span>
+      <span><span class="name">${st.name}</span> — <span class="detail">${st.detail}</span></span>
+    </div>`).join("");
+}
+
+async function sendConfirmed() {
+  const s = SCENARIOS[active];
+  await fetch("/api/events/crash", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      rider_id: "rider-" + Math.floor(Math.random() * 900 + 100),
+      timestamp: new Date().toISOString(),
+      latitude: 12.9716 + (Math.random() - 0.5) * 0.05,
+      longitude: 77.5946 + (Math.random() - 0.5) * 0.05,
+      sensor_snippet: {
+        scenario: active,
+        acceleration_magnitude: s.acceleration_magnitude,
+        tilt_angle: s.tilt_angle,
+        speed: s.speed,
+      },
+    }),
+  });
+  loadEvents();
+}
+
+async function loadEvents() {
+  const res = await fetch("/api/events");
+  const events = await res.json();
+  const body = document.getElementById("eventRows");
+  if (!events.length) {
+    body.innerHTML = `<tr><td colspan="5" class="muted">No events yet — confirm a crash on the left.</td></tr>`;
+  } else {
+    body.innerHTML = events.map(e => `
+      <tr>
+        <td>${e.id}</td>
+        <td>${e.rider_id}</td>
+        <td>${new Date(e.timestamp).toLocaleTimeString()}</td>
+        <td>${e.latitude.toFixed(4)}, ${e.longitude.toFixed(4)}</td>
+        <td>${e.notified_at ? '<span class="pill">notified</span>' : "—"}</td>
+      </tr>`).join("");
+  }
+  document.getElementById("lastUpdated").textContent = "updated " + new Date().toLocaleTimeString();
+}
+
+// wire up
+SLIDERS.forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener("input", () => {
+    const v = el.value;
+    document.getElementById(id + "_v").textContent = id === "stillness_speed" ? (+v).toFixed(1) : v;
+    evaluate();
+  });
+});
+document.getElementById("sendConfirmed").onclick = sendConfirmed;
+document.getElementById("refresh").onclick = loadEvents;
+
+// ── Log replay ──────────────────────────────────────────
+async function runReplay() {
+  const fileInput = document.getElementById("csvFile");
+  if (!fileInput.files.length) {
+    document.getElementById("replaySummary").innerHTML = '<span class="muted">Choose a CSV first.</span>';
+    return;
+  }
+  const t = thresholds();
+  const form = new FormData();
+  form.append("file", fileInput.files[0]);
+  form.append("window_size", document.getElementById("windowSize").value);
+  form.append("accel_spike", t.accel_spike);
+  form.append("tilt_change", t.tilt_change);
+  form.append("stillness_speed", t.stillness_speed);
+  form.append("stillness_samples", t.stillness_samples);
+
+  const res = await fetch("/api/replay", { method: "POST", body: form });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    document.getElementById("replaySummary").innerHTML = `<span style="color:var(--red)">Error: ${err.detail}</span>`;
+    return;
+  }
+  const data = await res.json();
+  const cls = data.fired_count ? "hit" : "clean";
+  document.getElementById("replaySummary").innerHTML =
+    `<b>${data.sample_count}</b> samples · <b>${data.window_count}</b> windows of ${data.window_size} · ` +
+    `fired in <b class="${cls}">${data.fired_count}</b> window(s)`;
+  renderChart(data.samples, data.windows, data.window_size);
+}
+
+function renderChart(samples, windows, windowSize, targetId = "chartWrap") {
+  const W = 900, H = 260, padL = 36, padR = 12, padT = 12, padB = 22;
+  const n = samples.length;
+  if (!n) { document.getElementById("chartWrap").innerHTML = ""; return; }
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const x = i => padL + (n === 1 ? 0 : (i / (n - 1)) * plotW);
+
+  const maxAccel = Math.max(...samples.map(s => s.accel), 1);
+  const maxSpeed = Math.max(...samples.map(s => s.speed), 1);
+  const yA = v => padT + plotH - (v / maxAccel) * plotH;
+  const yS = v => padT + plotH - (v / maxSpeed) * plotH;
+
+  const line = (vals, yf) =>
+    vals.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${yf(v).toFixed(1)}`).join(" ");
+
+  const bands = windows.filter(w => w.fired).map(w =>
+    `<rect x="${x(w.start).toFixed(1)}" y="${padT}" width="${(x(w.end) - x(w.start)).toFixed(1)}" ` +
+    `height="${plotH}" fill="var(--red)" opacity="0.18" />`).join("");
+
+  const svg = `
+    <svg viewBox="0 0 ${W} ${H}" width="100%" xmlns="http://www.w3.org/2000/svg" style="display:block">
+      <rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="none" stroke="var(--border)" />
+      <line x1="${padL}" y1="${yA(0).toFixed(1)}" x2="${W - padR}" y2="${yA(0).toFixed(1)}" stroke="var(--border)" stroke-dasharray="3 3" />
+      ${bands}
+      <path d="${line(samples.map(s => s.accel), yA)}" fill="none" stroke="var(--accent)" stroke-width="1.5" />
+      <path d="${line(samples.map(s => s.speed), yS)}" fill="none" stroke="var(--blue)" stroke-width="1.5" opacity="0.8" />
+      <text x="${padL}" y="${padT + 9}" fill="var(--muted)" font-size="10">${maxAccel.toFixed(0)} m/s²</text>
+      <text x="${padL}" y="${H - 6}" fill="var(--muted)" font-size="10">t=${samples[0].t}s</text>
+      <text x="${W - padR}" y="${H - 6}" fill="var(--muted)" font-size="10" text-anchor="end">t=${samples[n - 1].t}s</text>
+    </svg>`;
+  document.getElementById("chartWrap").innerHTML = svg;
+}
+
+document.getElementById("runReplay").onclick = runReplay;
+
+// ── Pilot ride logs ─────────────────────────────────────
+async function uploadDeviceLog() {
+  const fileInput = document.getElementById("logFile");
+  const msg = document.getElementById("logUploadMsg");
+  if (!fileInput.files.length) { msg.innerHTML = '<span class="muted">Choose a CSV first.</span>'; return; }
+  const form = new FormData();
+  form.append("file", fileInput.files[0]);
+  form.append("rider_id", document.getElementById("logRider").value.trim() || "unknown");
+  form.append("carry_mode", document.getElementById("logCarry").value);
+  form.append("session_id", "manual-" + Date.now());
+  const res = await fetch("/api/logs", { method: "POST", body: form });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { msg.innerHTML = `<span style="color:var(--red)">Error: ${data.detail || res.statusText}</span>`; return; }
+  msg.innerHTML = `Stored log <b>#${data.log_id}</b> (${data.sample_count} samples)`;
+  loadLogs();
+}
+
+async function loadLogs() {
+  const res = await fetch("/api/logs");
+  const logs = await res.json();
+  const body = document.getElementById("logRows");
+  if (!logs.length) {
+    body.innerHTML = `<tr><td colspan="7" class="muted">No logs yet — upload one above, or let a device POST to /api/logs.</td></tr>`;
+    return;
+  }
+  body.innerHTML = logs.map(l => `
+    <tr>
+      <td>${l.id}</td>
+      <td>${l.rider_id}</td>
+      <td><span class="carry ${l.carry_mode}">${l.carry_mode}</span></td>
+      <td>${l.device_model || "—"}</td>
+      <td>${l.sample_count}</td>
+      <td>${new Date(l.uploaded_at).toLocaleString()}</td>
+      <td><button class="replay-log" data-id="${l.id}">▶ Replay</button></td>
+    </tr>`).join("");
+  body.querySelectorAll(".replay-log").forEach(b =>
+    b.onclick = () => replayStored(+b.dataset.id));
+}
+
+async function replayStored(id) {
+  const t = thresholds();
+  const res = await fetch(`/api/logs/${id}/replay`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      window_size: +document.getElementById("windowSize").value,
+      accel_spike: t.accel_spike,
+      tilt_change: t.tilt_change,
+      stillness_speed: t.stillness_speed,
+      stillness_samples: t.stillness_samples,
+    }),
+  });
+  const d = await res.json();
+  if (!res.ok) {
+    document.getElementById("logReplaySummary").innerHTML = `<span style="color:var(--red)">Error: ${d.detail}</span>`;
+    return;
+  }
+  const cls = d.fired_count ? "hit" : "clean";
+  document.getElementById("logReplaySummary").innerHTML =
+    `Log #${id} · <span class="carry ${d.carry_mode}">${d.carry_mode}</span> · ` +
+    `<b>${d.sample_count}</b> samples · fired in <b class="${cls}">${d.fired_count}</b> window(s)` +
+    (d.carry_mode === "pocket" ? ` <span class="muted">— pocket carry: tilt reflects the leg, treat firing with caution</span>` : "");
+  renderChart(d.samples, d.windows, d.window_size, "logChartWrap");
+}
+
+document.getElementById("uploadLog").onclick = uploadDeviceLog;
+document.getElementById("refreshLogs").onclick = loadLogs;
+
+renderScenarioButtons();
+evaluate();
+loadEvents();
+loadLogs();
+setInterval(loadEvents, 5000); // poll the ops feed
+</script>
+</body>
+</html>
